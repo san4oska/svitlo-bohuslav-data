@@ -4,7 +4,7 @@ import { check } from '../source.mjs';
 
 const hours = Object.fromEntries(Array.from({length:24}, (_,i)=>[i+1,i===0?'first':'yes']));
 const fixture = {today:1704060000,update:'01.01.2024 00:00',data:{1704060000:{'GPV1.2':hours}},note:'a } " b'};
-const marker = '<html><script>DisconSchedule.fact = '+ JSON.stringify(fixture) +';</script></html>';
+const marker = '<html><script>DisconSchedule.showTableFact = true; DisconSchedule.fact = '+ JSON.stringify(fixture) +';</script></html>';
 for (const [status, body, expected] of [
   [200, marker, 'candidate'],
   [200, '<html><iframe src="/_Incapsula_Resource"></iframe></html>', 'incapsula'],

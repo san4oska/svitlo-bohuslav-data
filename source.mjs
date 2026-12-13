@@ -2,7 +2,7 @@ const url = 'https://www.dtek-krem.com.ua/ua/shutdowns';
 const maxBytes = 4 * 1024 * 1024;
 
 // Inspect only inline JSON. Never evaluate scripts or save response data.
-function inspect(text) {
+function inspect(text, parsed) {
   const evidence = {
     resource: /_Incapsula_Resource/i.test(text),
     denied: /Incapsula incident ID|Request unsuccessful\. Incapsula|\/cdn-cgi\/challenge-platform\/|<title>\s*(?:Access denied|Just a moment|CAPTCHA)/i.test(text),
@@ -13,7 +13,8 @@ function inspect(text) {
     hours: 0,
     validHours: 0,
     nextDayHours: 0,
-    visibilityFlags: /(?:showTableFact|showTableSchedule)["']?\s*[:=]\s*(?:true|false)\b/i.test(text),
+    visibilityFlags: /\bshowTableFact["']?\s*[:=]\s*true\b/i.test(text),
+    scheduleFlag: /\bshowTableSchedule["']?\s*[:=]\s*true\b/i.test(text),
     hidden: /(?:showTableFact|showTableSchedule)["']?\s*[:=]\s*false\b/i.test(text),
   };
   const start = /\bDisconSchedule\.fact\s*=\s*(?=\{)/g;
@@ -30,6 +31,7 @@ function inspect(text) {
     let fact;
     try { fact = JSON.parse(text.slice(start.lastIndex, i + 1)); }
     catch { break; }
+    parsed.fact = fact;
     evidence.validObject = true;
     if (typeof fact.update === 'string' && /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(fact.update)) evidence.revision = fact.update;
     if (Number.isSafeInteger(fact.today) && fact.today > 0 && fact.today < 1e10) {
@@ -61,13 +63,14 @@ function classify(status, html, text, info) {
   if (!info.embedded) return info.resource ? 'incapsula' : 'no_fact';
   if (!info.validObject) return 'invalid_json';
   if (info.hidden) return 'hidden';
+  if (!info.visibilityFlags) return 'unknown_visibility';
   if (!info.hours) return 'no_group_marker';
   if (!info.revision || info.validHours !== 24 || info.hours !== 24) return 'incomplete';
   return 'candidate';
 }
 
 // Only allowlisted diagnostics. No raw HTML, headers or exceptions.
-export async function check(fetcher) {
+export async function check(fetcher, parsed = {}) {
   const start = performance.now();
   const signal = AbortSignal.timeout(15000);
   const result = { checkedAt: new Date().toISOString() };
@@ -90,7 +93,8 @@ export async function check(fetcher) {
     const received = performance.now();
     result.httpMs = Math.round(received - start);
     const text = Buffer.concat(chunks).toString('utf8');
-    result.evidence = inspect(text);
+    result.fetchedAt = new Date().toISOString();
+    result.evidence = inspect(text, parsed);
     result.outcome = classify(result.status, result.html, text, result.evidence);
     result.inspectionMs = +(performance.now() - received).toFixed(2);
     return result;

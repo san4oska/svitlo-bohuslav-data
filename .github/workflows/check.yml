@@ -1,21 +1,46 @@
 name: Source check
 on:
   workflow_dispatch:
-
+    inputs:
+      mode:
+        type: choice
+        description: Check once with permission or resend the latest valid backup without a GET
+        options: [retry, check]
+        default: retry
+        required: true
 permissions:
-  contents: read
-
+  contents: write
 concurrency:
   group: source-check
   cancel-in-progress: false
 
 jobs:
-  check:
+  shadow:
+    if: github.ref == 'refs/heads/main' && github.repository == 'san4oska/svitlo-bohuslav-data'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
-      - name: Check the public schedule page once
-        run: node check.mjs
+      - name: Send validated data to shadow
+        id: send
+        env:
+          MODE: ${{ inputs.mode }}
+          SHADOW_HMAC_KEY: ${{ secrets.SHADOW_HMAC_KEY }}
+          SHADOW_URL: ${{ secrets.SHADOW_URL }}
+        run: |
+          mkdir -p data
+          node check.mjs "$MODE"
+      - name: Preserve new revision even after a delivery failure
+        if: "!cancelled() && steps.send.outputs.publish == 'true'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/gpv1.2.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Update confirmed GPV1.2 revision' -- data/gpv1.2.json
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
