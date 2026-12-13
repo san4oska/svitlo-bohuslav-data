@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalize, compare } from '../schedule.mjs';
-import { deliver } from '../delivery.mjs';
+import { deliver, verify } from '../delivery.mjs';
 import { createHmac } from 'node:crypto';
 const zone='2026-12-13T10:00:00.000Z';
 const hours=Object.fromEntries(Array.from({length:24},(_,i)=>[i+1,'yes']));
@@ -62,4 +62,16 @@ test('bounded signed transport, transient errors, no redirect or retry on denial
       assert.equal(headers['X-Svitlo-Signature'],createHmac('sha256',key).update(headers['X-Svitlo-Time']+'\n{}').digest('hex'));
     }
   }
+});
+
+test('verify uses only empty objects and requires authentication before validation',async()=>{
+  const key='z'.repeat(64);
+  const result=await verify('https://example.org/hook',key,async (url,opts)=>{
+    assert.equal(url.pathname,'/hook');
+    assert.equal(opts.body,'{}');
+    const sig=createHmac('sha256',key).update(opts.headers['X-Svitlo-Time']+'\n{}').digest('hex');
+    return new Response(null,{status:sig===opts.headers['X-Svitlo-Signature']?422:401});
+  });
+  assert.deepEqual(result,{invalidSignature:401,authenticatedEmptyBody:422});
+  await assert.rejects(verify('https://example.org/',key,async()=>new Response(null,{status:200})));
 });

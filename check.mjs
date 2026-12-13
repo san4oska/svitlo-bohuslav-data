@@ -1,7 +1,7 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { check } from './source.mjs';
 import { normalize, compare } from './schedule.mjs';
-import { deliver } from './delivery.mjs';
+import { deliver, verify } from './delivery.mjs';
 
 async function report(row) {
   console.log(JSON.stringify(row));
@@ -12,6 +12,11 @@ async function report(row) {
 async function run() {
   const file='data/gpv1.2.json';
   const previous=await readFile(file,'utf8').catch(e=>{ if (e.code!=='ENOENT') throw e; });
+  if (process.argv[2]==='verify') {
+    const result=await verify(process.env.SHADOW_URL,process.env.SHADOW_HMAC_KEY);
+    await report(result);
+    return;
+  }
   if (!['retry','check'].includes(process.argv[2])) throw Error('bad_mode');
   const retry=process.argv[2]==='retry';
   let body,action;

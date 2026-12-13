@@ -4,9 +4,9 @@ on:
     inputs:
       mode:
         type: choice
-        description: Check once with permission or resend the latest valid backup without a GET
-        options: [retry, check]
-        default: retry
+        description: Verify HMAC only, retry a saved revision, or check the source after approval
+        options: [verify, retry, check]
+        default: verify
         required: true
 permissions:
   contents: write
@@ -31,6 +31,10 @@ jobs:
           SHADOW_HMAC_KEY: ${{ secrets.SHADOW_HMAC_KEY }}
           SHADOW_URL: ${{ secrets.SHADOW_URL }}
         run: |
+          if [[ "$MODE" == "check" && "${{ vars.DTEK_ACCESS_CONFIRMED == 'true' }}" != "true" ]]; then
+            echo "Source checks paused pending operator approval."
+            exit 1
+          fi
           mkdir -p data
           node check.mjs "$MODE"
       - name: Preserve new revision even after a delivery failure

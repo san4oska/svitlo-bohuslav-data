@@ -23,3 +23,22 @@ export async function deliver(body, endpoint, key, send=fetch, sleep=wait) {
   }
   throw Error('unavailable');
 }
+
+// No schedule, no source fetch. Only an authenticated request should reach schema validation.
+export async function verify(endpoint,key,send=fetch) {
+  async function status(secret) {
+    let code;
+    try {
+      await deliver('{}',endpoint,secret,async (url,opts)=>{
+        const response=await send(url,opts);
+        code=response.status;
+        return response;
+      },async()=>{ throw Error('no_retry'); });
+    } catch { /* The empty object must be rejected. */ }
+    return code;
+  }
+  const invalidSignature=await status(key+'-invalid');
+  const authenticatedEmptyBody=await status(key);
+  if (invalidSignature!==401 || authenticatedEmptyBody!==422) throw Error('verification_failed');
+  return {invalidSignature,authenticatedEmptyBody};
+}
