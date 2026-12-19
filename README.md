@@ -1,6 +1,6 @@
 # svitlo-bohuslav-data
 
-Одноразова перевірка [сторінки ДТЕК Київські регіональні електромережі](https://www.dtek-krem.com.ua/ua/shutdowns) для Богуслава, GPV1.2. Проєкт працює в режимі порівняння. Реальні сповіщення від цього джерела не надсилаються.
+v2.5 · Спеціалізований парсер [сторінки ДТЕК Київські регіональні електромережі](https://www.dtek-krem.com.ua/ua/shutdowns) для Богуслава, GPV1.2. Машинний доступ не підтверджено. Автоматичні запити вимкнені. Перед активацією потрібні дозвіл оператора на конкретний інтерфейс і частоту, а також успішна перевірка реального документа в ізольованому режимі shadow. Режим приймання задається на сервері.
 
 ## Перевірка
 
@@ -26,4 +26,6 @@
 
 Локально на Node.js 22+ виконайте `node --test`. Зовнішніх пакетів немає. Офлайн-тести також запускаються при зміні коду.
 
-Під час дослідження форматів переглянуто реалізації [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua/tree/6c0bc5a737d774d92047e4c613482e3828c43bac) (MIT), [ha-dtek-krem-outages](https://github.com/NetZhizni/ha-dtek-krem-outages/tree/8c8190c353ad3ba3a7224df03294cdd1aecc259f) (MIT), [dtek-schedule-api](https://github.com/AX1111YT/dtek-schedule-api/tree/fe267770aadc970f0d435f354fdeaee4d7d5d56a) (Apache-2.0) і [dtek_bridge](https://github.com/Vionikk/dtek_bridge/tree/3ad0b55b70ad776a48b40c842eb725ff88c418a9) (AGPL-3.0). Реалізація незалежна, код і дані цих проєктів не включено.
+Адаптовано виділення тексту повідомлення оператора з scripts/parse_fact.js [outage-data-ua @ c057770cfa63e4edcf04bc9d94195fb25de3ebbd](https://github.com/uapowerguardkit/outage-data-ua/blob/c057770cfa63e4edcf04bc9d94195fb25de3ebbd/scripts/parse_fact.js). [MIT License, Copyright (c) 2025 Alexander Tartmin](LICENSE.outage-data-ua). Зберігайте цей файл під час поширення. Для виділення fact використано баланс дужок з урахуванням лапок і виключно JSON.parse. Перевірка ознак документа не залежить від preset. Текст попередження йде лише підписаним запитом. Один процес Node.js виконує один GET та передає результат до запису резервної копії. Окремий CI працює без мережевих запитів до оператора.
+
+Раніше переглядалися реалізації [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua/tree/6c0bc5a737d774d92047e4c613482e3828c43bac) (MIT), [ha-dtek-krem-outages](https://github.com/NetZhizni/ha-dtek-krem-outages/tree/8c8190c353ad3ba3a7224df03294cdd1aecc259f) (MIT), [dtek-schedule-api](https://github.com/AX1111YT/dtek-schedule-api/tree/fe267770aadc970f0d435f354fdeaee4d7d5d56a) (Apache-2.0) і [dtek_bridge](https://github.com/Vionikk/dtek_bridge/tree/3ad0b55b70ad776a48b40c842eb725ff88c418a9) (AGPL-3.0). Інші сторонні модулі не включено.

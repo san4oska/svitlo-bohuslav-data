@@ -1,5 +1,8 @@
 name: Source check
 on:
+  # Enable only after an approved shadow run and explicit permission for this cadence.
+  # schedule:
+  #   - cron: "2-59/5 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -15,26 +18,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  shadow:
-    if: github.ref == 'refs/heads/main' && github.repository == 'san4oska/svitlo-bohuslav-data'
+  publish:
+    if: (github.event_name != 'schedule' || vars.DTEK_ACCESS_CONFIRMED == 'true') && github.ref == 'refs/heads/main' && github.repository == 'san4oska/svitlo-bohuslav-data'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 1
           persist-credentials: false
-      - name: Send validated data to shadow
+      - name: Deliver GPV1.2 before saving a revision
         id: send
         env:
-          MODE: ${{ inputs.mode }}
+          DTEK_ACCESS_CONFIRMED: ${{ vars.DTEK_ACCESS_CONFIRMED }}
+          MODE: ${{ inputs.mode || 'check' }}
           SHADOW_HMAC_KEY: ${{ secrets.SHADOW_HMAC_KEY }}
           SHADOW_URL: ${{ secrets.SHADOW_URL }}
         run: |
-          if [[ "$MODE" == "check" && "${{ vars.DTEK_ACCESS_CONFIRMED == 'true' }}" != "true" ]]; then
-            echo "Source checks paused pending operator approval."
-            exit 1
-          fi
           mkdir -p data
           node check.mjs "$MODE"
       - name: Preserve new revision even after a delivery failure

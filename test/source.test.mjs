@@ -43,3 +43,33 @@ test('network errors stay private and do not cause retries', async () => {
   assert.equal(result.outcome,'network_error');
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
 });
+
+
+test('one visible fact, strict JSON and a bounded plain-text regional notice',async()=>{
+  const notice='<div class="m-attention__text"><div>У Київській області діють екстрені відключення.</div></div>';
+  for(const [html,expected] of [[marker+notice,'candidate'],[marker+marker,'invalid_json'],
+    [marker.replace(JSON.stringify(fixture),'{"data": 1+1}'),'invalid_json']]){
+    const parsed={};
+    const row=await check(async()=>new Response(html,{headers:{'content-type':'text/html'}}),parsed);
+    assert.equal(row.outcome,expected);
+    if(expected==='candidate')assert.equal(parsed.attention,'У Київській області діють екстрені відключення.');
+    else assert.equal(parsed.fact,undefined);
+    assert.doesNotMatch(JSON.stringify(row),/екстрені/);
+  }
+});
+test('HTTP 500 and a timeout do not trigger another source GET',async()=>{
+  let calls=0;
+  const failure=await check(async()=>{calls++;return new Response(marker,{status:500})});
+  assert.equal(failure.outcome,'http_error');
+  const timeout=await check(async(_,opts)=>{
+    calls++;await new Promise(resolve=>setTimeout(resolve,10));opts.signal.throwIfAborted();
+  },{},1);
+  assert.equal(timeout.outcome,'timeout');assert.equal(calls,2);
+});
+test('no live access without confirmation, even outside Actions',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const r=spawnSync(process.execPath,['--input-type=module','-e',
+    "globalThis.fetch=()=>{process.exit(42)};process.argv[2]='check';await import('./check.mjs');"],
+    {cwd:new URL('../',import.meta.url),env:{...process.env,DTEK_ACCESS_CONFIRMED:''}});
+  assert.equal(r.status,1);
+});

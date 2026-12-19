@@ -19,38 +19,46 @@ async function run() {
   }
   if (!['retry','check'].includes(process.argv[2])) throw Error('bad_mode');
   const retry=process.argv[2]==='retry';
-  let body,action;
+  let body,action,diagnostics,wire;
   if (retry) {
     if (!previous) throw Error('no_backup');
     body=previous.trimEnd();
     action='retry';
   } else {
+    if(process.env.DTEK_ACCESS_CONFIRMED!=='true')throw Error('access_not_confirmed');
     const parsed={};
     const result=await check(fetch,parsed);
-    await report(result);
-    if (result.outcome!=='candidate') throw Error('no_confirmed_fact');
+    if (result.outcome!=='candidate') {
+      await report({status:result.status,outcome:result.outcome});
+      throw Error('no_confirmed_fact');
+    }
     const start=performance.now();
     const next=normalize(parsed.fact,result.fetchedAt);
-    action=compare(previous && JSON.parse(previous),next);
+    const old=previous && JSON.parse(previous);
+    action=compare(old,next);
+    if(old && old.schedules[0].date===next.schedules[0].date && old.schedules[1].availability==='available' && next.schedules[1].availability==='missing')action='keep_backup';
     body=JSON.stringify(next);
-    await report({action,normalizeMs:+(performance.now()-start).toFixed(2),
-      revision:next.sourceUpdatedAt,availability:next.schedules.map(d=>d.availability)});
+    // Send the notice only over the authenticated connection. Never serialize it in the public backup.
+    wire=parsed.attention?JSON.stringify({...next,attention:parsed.attention}):body;
+    diagnostics={action,bytes:result.bytes,httpMs:result.httpMs,inspectionMs:result.inspectionMs,normalizeMs:+(performance.now()-start).toFixed(2),
+      revision:next.sourceUpdatedAt,availability:next.schedules.map(d=>d.availability)};
   }
   const started=performance.now();
   let delivered=false;
   try {
-    await deliver(body,process.env.SHADOW_URL,process.env.SHADOW_HMAC_KEY);
+    await deliver(wire??body,process.env.SHADOW_URL,process.env.SHADOW_HMAC_KEY);
     delivered=true;
   } catch (error) {
     if (error.message==='invalid_snapshot') throw error;
     process.exitCode=1;
   }
-  await report({delivered,deliveryMs:Math.round(performance.now()-started)});
+  const deliveryMs=Math.round(performance.now()-started);
   // Preserve a valid revision even during a temporary delivery failure.
   if (action==='publish') {
     await writeFile(file,body+'\n');
     await appendFile(process.env.GITHUB_OUTPUT,'publish=true\n');
   }
+  await report({...diagnostics,delivered,deliveryMs});
 }
 
 run().catch(()=>{ console.error('Source or validation error. Backup preserved.'); process.exitCode=1; });

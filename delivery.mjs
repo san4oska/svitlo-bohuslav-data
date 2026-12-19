@@ -17,7 +17,7 @@ export async function deliver(body, endpoint, key, send=fetch, sleep=wait) {
     if ([409,422].includes(status)) throw Error('invalid_snapshot');
     if (status && status<500 && status!==429) throw Error('rejected');
     const retry=response?.headers.get('retry-after');
-    const seconds=retry ? Number(retry) : 2**attempt;
+    const seconds=!retry ? 2**attempt : /^\d+$/.test(retry) ? Number(retry) : Math.ceil((Date.parse(retry)-Date.now())/1000);
     if (attempt===2 || !Number.isFinite(seconds) || seconds>15 || seconds<0) break;
     await sleep(seconds*1000);
   }
